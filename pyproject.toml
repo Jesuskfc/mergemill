@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mergemill"
+version = "0.4.0"
+description = "Self-hosted software factory and model-agnostic agent harness: GitHub issues -> reviewed pull requests, with any LLM and hard spend caps."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+  "litellm>=1.50",
+  "pydantic>=2.6",
+  "pyyaml>=6",
+  "requests>=2.31",
+  "typer>=0.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+mergemill = "mergemill.cli:app"
+mergemill-falsify = "mergemill.falsify.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mergemill*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = [
+  "ignore::UserWarning:pydantic._internal.*",
+  "ignore::DeprecationWarning:litellm.*",
+  "ignore::pydantic.warnings.PydanticDeprecatedSince20",
+]

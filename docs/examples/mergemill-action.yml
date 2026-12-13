@@ -1,0 +1,52 @@
+# Example workflow: label an issue with `mergemill` to run the factory on it.
+# Runs on your own runner if you set `runs-on: self-hosted`.
+name: mergemill
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: mergemill-issue-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    if: github.event.label.name == 'mergemill'
+    runs-on: ubuntu-latest   # or: self-hosted
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Persist the spend ledger between runs so the daily cap holds on hosted runners.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.mergemill
+          key: mergemill-spend-${{ github.run_id }}
+          restore-keys: mergemill-spend-
+
+      - name: Install mergemill and project deps
+        run: |
+          # Install from the repository, pinned to a tag or commit you have reviewed.
+          pip install "git+https://github.com/Jesuskfc/mergemill@main"
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+      - name: Run mergemill
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mergemill run --repo . --issue ${{ github.event.issue.number }} --summary-out "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,206 @@
+# factory.yaml — the whole pipeline, declared as code.
+# Copy to the root of your repository as `factory.yaml`.
+version: 1
+
+# Default model for every stage. Any LiteLLM model string works:
+#   anthropic/claude-sonnet-4-5, openai/gpt-4o, gemini/gemini-2.5-pro,
+#   ollama/qwen2.5-coder:32b, hosted_vllm/<model> ...
+# Provider keys come from the usual env vars (ANTHROPIC_API_KEY, OPENAI_API_KEY, ...).
+models:
+  default: anthropic/claude-sonnet-4-5
+
+stages:
+  planner:
+    model: openai/gpt-4o-mini        # cheap model to plan
+    max_iterations: 6                # tool-loop turns (read-only tools)
+    max_output_tokens: 2000
+  coder:
+    # model omitted -> models.default
+    max_iterations: 30
+    max_output_tokens: 4000
+    temperature: 0.2
+  tester:
+    max_retries: 2                   # coder gets the failing output back up to 2 more times
+  reviewer:
+    model: gemini/gemini-2.5-pro     # a different model family reviews: fewer shared blind spots
+    max_iterations: 6
+    max_output_tokens: 3000
+  # Local model example (zero cost, nothing leaves your network):
+  # coder:
+  #   model: ollama/qwen2.5-coder:32b
+  #   params: {api_base: "http://localhost:11434"}
+
+# Every reviewer must approve, otherwise no PR is opened.
+# What happens when one blocks:
+#   block: the run ends as "blocked" (0.1 behaviour).
+#   fix:   the blocking findings (message, file, line, severity) go back to the coder, the tests
+#          run again and then every reviewer runs again, up to max_fix_rounds times. Each round
+#          is billed and checked against the budget caps like any other call.
+review:
+  mode: fix                          # block | fix
+  max_fix_rounds: 2
+  polish: note                       # none | warning | note: after approval, non-blocking findings
+                                     # at or above this level go back to the coder once (best effort:
+                                     # if that breaks tests or review, the approved change ships)
+  max_polish_rounds: 1
+
+reviewers:
+  - type: llm                        # adversarial LLM review
+  # falsify: the built-in review graph (linters first, one finder per file and lens on the
+  # diff, then a falsifier that reads the whole file and tries to refute each finding).
+  # Runs in-process, any model per node (falsify.toml in the repo root, see
+  # falsify.example.toml), and its spend counts against the caps below.
+  - type: falsify
+    block_on: error                  # error | warning | note
+    # config: .github/falsify.toml   # default: <repo>/falsify.toml, else built-in defaults
+    # max_usd: 0.50                  # extra cap for one review pass (USD)
+  # Any external tool that writes SARIF (semgrep wrappers, CodeQL scripts, ...).
+  # Placeholders: {repo} {diff} {base} {sarif} {sarif_dir} {budget_usd}
+  # If the tool reports runs[].properties.costUsd in its SARIF, that spend is charged too.
+  # - type: command
+  #   name: semgrep
+  #   command: "semgrep scan --sarif --output {sarif} --baseline-commit {base}"
+  #   pass_env: []                   # env vars the command may see (keys are scrubbed otherwise)
+  #   block_on: error
+  #   timeout: 900
+
+budget:
+  currency: EUR
+  usd_to_currency: 0.92              # LiteLLM prices are USD; caps below are in EUR
+  max_per_run: 1.50                  # hard stop for a single run
+  max_per_issue: 4.00                # across all runs on the same issue
+  max_per_day: 15.00                 # across everything on this machine/ledger
+  on_unknown_price: fail             # fail | warn (count as 0)
+  db_path: ~/.mergemill/spend.db        # local SQLite ledger
+
+# Manual prices (USD per million tokens). Override LiteLLM's table; needed for
+# models LiteLLM does not know (custom vLLM deployments, fine-tunes...).
+pricing:
+  hosted_vllm/my-finetune:
+    input_per_mtok: 0.20
+    output_per_mtok: 0.60
+
+tests:
+  commands:
+    - "pytest -q"
+    # - "ruff check ."
+  timeout: 900
+
+workspace:
+  # What the agent may write (globs relative to the repo root; ** crosses dirs).
+  allow_write: ["src/**", "tests/**", "README.md"]
+  # Never readable nor writable by the agent.
+  deny: [".git/**", ".github/**", "**/.env", "**/.env.*", "factory.yaml", "**/*.pem", "**/*.key"]
+  # Commands the agent may run itself (argv prefix match, no shell, secrets stripped from env).
+  commands: ["pytest", "python -m pytest", "ruff check"]
+  command_timeout: 300
+  search_max_results: 50             # cap on matches returned by the search_code tool
+
+# Context control for the tool loops (planner, coder, reviewer).
+# The system prompt, the task/plan and the last N tool turns are kept verbatim; older tool
+# results become one-line summaries ("read_file app.py -> 120 lines (omitted)"), with no model call.
+context:
+  keep_last_turns: 6
+  max_tool_result_chars: 8000        # each tool result is capped (head + tail) before entering the history
+
+# Where agent commands (run_command) and tests.commands run.
+#   host:   directly on this machine, without a shell and with credentials stripped from the env.
+#   docker: `docker run --rm --network=none` with the repo mounted at /work. The host env is never
+#           forwarded. mergemill refuses to start (before any model call) if docker is unavailable.
+#           External reviewer commands still run on the host.
+sandbox:
+  mode: host                         # host | docker
+  # image: python:3.12-slim          # must contain your test tooling (build your own image if needed)
+  # network: none                    # any `docker --network` value; none = no network
+  # cpus: 2
+  # memory: 2g
+  # pids_limit: 512
+  # env: {PIP_NO_INPUT: "1"}         # fixed, non-secret variables only
+  # extra_args: ["--tmpfs", "/tmp"]  # appended to `docker run` before the image
+
+github:
+  # repo: owner/name                 # default: parsed from the git remote
+  base_branch: main
+  branch_prefix: mergemill/
+  token_env: GITHUB_TOKEN
+  draft_pr: true
+  comment_on_failure: true           # post the run summary on the issue when no PR is opened
+
+# The agent harness (0.3): the runtime every stage runs on, and that `mergemill agent` / `mergemill chat` use directly.
+# Every key is optional; the values below are the defaults unless marked "example".
+harness:
+  # Appended to every agent's system prompt when present at the repo root.
+  instructions: ["AGENTS.md", "MERGEMILL.md"]
+  max_instructions_chars: 20000
+  # Markdown skills with front matter (name, description): skills/<name>.md or skills/<name>/SKILL.md.
+  # Only names and descriptions go into the prompt; the agent reads a body with the load_skill tool.
+  skills_dir: skills                 # null disables skills
+  # JSONL trace of every run (messages, tool calls, results, tokens, cost, timings, permission decisions).
+  # Inspect with `mergemill trace show <run_id>`. A trace dir inside the repo gets a '*' .gitignore.
+  trace: true
+  trace_dir: .mergemill/traces
+  budget_warning_ratio: 0.8          # on_budget_warning fires once per scope (run/issue/day/subagent) at 80%
+  empty_response_retries: 1          # nudge a model that returns an empty reply
+  text_tool_calls: true              # accept a tool call written as a bare JSON object in the reply text
+
+  # Permission mode per agent profile:
+  #   auto:     unattended (the factory). Path policy, command allowlist and deny lists still apply.
+  #   ask:      interactive; write/exec/network tool calls need a y/n (a = always for that tool).
+  #   readonly: only read tools are offered; anything else is denied.
+  # Profiles: planner, coder, reviewer (factory stages), agent (`mergemill agent` / `mergemill chat`).
+  # Defaults: planner readonly, coder auto, reviewer readonly, agent ask.
+  permissions:
+    coder:
+      mode: auto
+      # tools: [list_files, read_file, search_code, replace_in_file, run_command]  # example: what is offered
+      # deny_tools: [write_file]                    # example
+      # deny_effects: [network]                     # example: read | write | exec | network
+      # allow_write: ["src/**"]                     # example: narrows workspace.allow_write
+      # deny_paths: ["src/billing/**"]              # example: added to workspace.deny
+      # commands: ["pytest"]                        # example: narrows workspace.commands
+    agent:
+      mode: ask
+
+  # Hooks: a shell command (event as JSON on stdin, run without a shell in the repo root, credentials
+  # scrubbed from its env unless listed in pass_env) or a Python callable ("module:function").
+  #   pre_tool:  non-zero exit (or returning False / a string, or raising HookBlocked) blocks the call;
+  #              stderr is the reason the model sees. Crashes and timeouts block too (fail closed).
+  #   post_tool: non-zero exit appends stderr to the tool result (e.g. lint feedback after a write).
+  hooks:
+    pre_tool: []
+    # - command: "python scripts/guard_paths.py"   # example
+    #   tools: [write_file, replace_in_file]
+    #   timeout: 30
+    post_tool: []
+    # - command: "ruff check --quiet src"          # example
+    #   tools: [write_file, replace_in_file]
+    on_stop: []
+    on_budget_warning: []
+    # - python: "myteam.alerts:notify_budget"     # example
+
+  # spawn_agent: a child agent with its own model, a subset of the parent's tools, a fresh context and its
+  # own budget slice (at most max_budget_fraction of what the parent has left). Returns only its answer.
+  subagents:
+    max_depth: 1                     # 0 disables spawn_agent; 1 = children cannot spawn grandchildren
+    enabled_for: [agent]             # profiles that get the tool (add coder to let the factory delegate)
+    models: []                       # models a child may use (empty = any); e.g. [openai/gpt-4o-mini]
+    # default_model: openai/gpt-4o-mini
+    max_budget_fraction: 0.5
+    max_iterations: 15
+
+  # Command-backed custom tools. {arg} placeholders are filled per argv item (no shell, no injection);
+  # values starting with '-' are rejected unless allow_flags is true. Runs on the host or in the sandbox.
+  tools: []
+  # - name: lint                                    # example
+  #   description: "Run the linter on a file or directory"
+  #   command: "ruff check {path}"
+  #   parameters: {path: {type: string, description: "File or directory", default: "."}}
+  #   side_effect: exec                             # read | write | exec | network
+  #   path_args: [path]                             # checked against the workspace path policy
+  #   timeout: 120
+
+  # Model settings for `mergemill agent` and `mergemill chat` (factory stages use `stages:`).
+  agent:
+    # model: anthropic/claude-sonnet-4-5            # default: models.default
+    max_iterations: 25
+    max_output_tokens: 4000

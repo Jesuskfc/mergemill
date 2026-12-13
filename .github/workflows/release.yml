@@ -1,0 +1,28 @@
+name: release
+
+# Publishes to PyPI when a version tag is pushed (git tag v0.4.0 && git push --tags).
+# Uses PyPI trusted publishing: no token is stored in this repository. One-time setup on
+# pypi.org: add this repository and workflow ("release.yml", environment "pypi") as a
+# trusted publisher for the project "mergemill".
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install build ".[dev]"
+      - run: python -m pytest -q
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1

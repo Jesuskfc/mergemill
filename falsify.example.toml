@@ -1,0 +1,49 @@
+# falsify configuration. Every value here is the default; delete what you
+# don't need to change.
+#
+# Top-level keys must come before the first [table] in TOML, otherwise they
+# silently become part of that table.
+lenses               = ["security", "correctness", "api-contract"]
+report_min_severity  = "medium"
+fail_on              = "high"
+
+[models]
+# Model tiering is the point. By default every subagent inherits the model of
+# the session that spawned it — which is how review runs quietly cost 10x.
+#
+# Any LiteLLM model string works, per node: "anthropic/...", "openai/...",
+# "gemini/...", "ollama/...", "hosted_vllm/...". See README for full examples.
+router    = "anthropic/claude-haiku-5-5"    # cheap tier; also the finder on the quick path
+finder    = "anthropic/claude-sonnet-5-5"   # bounded, repetitive, one file
+falsifier = "anthropic/claude-opus-5-5"     # adjudication: the judgment call
+synth     = "anthropic/claude-opus-5-5"     # needs the complete confirmed set
+
+# Optional per-node kwargs passed straight to litellm.acompletion.
+# [models.params.finder]
+# api_base = "http://localhost:11434"
+
+# Tip: falsify with a different model family than the one that wrote the
+# code — fewer shared blind spots. E.g. if an Anthropic model writes it:
+# falsifier = "openai/gpt-5"
+
+[budget]
+max_files              = 60
+max_findings_per_file  = 8
+max_usd                = 2.50      # hard stop, enforced mid-run
+concurrency            = 8
+request_timeout_s      = 180
+on_unknown_price       = "error"   # "error" refuses to start; "warn" runs and counts it as $0
+
+# Manual prices (USD per million tokens) win over LiteLLM's built-in table.
+# Use them for private deployments, negotiated rates, or brand-new models.
+# [pricing."hosted_vllm/qwen2.5-coder-32b"]
+# input_per_mtok  = 0.0
+# output_per_mtok = 0.0
+# cached_input_per_mtok = 0.0   # optional; defaults to 10% of input
+
+[gates]
+enabled                 = true
+python                  = ["ruff", "mypy"]
+javascript              = ["eslint", "tsc"]
+suppress_agent_overlap  = true   # don't pay a model to repeat a linter
+overlap_window          = 2

@@ -1,0 +1,62 @@
+name: falsify review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write   # for the SARIF upload
+
+concurrency:
+  group: falsify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # falsify needs the merge-base
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The deterministic gates are free and instant. Install whichever ones
+      # your repo actually uses; falsify skips any binary it can't find.
+      - name: Install gates
+        run: pip install ruff mypy
+        continue-on-error: true
+
+      - name: Install falsify
+        run: pip install "git+https://github.com/Jesuskfc/mergemill@main"
+
+      - name: Review
+        env:
+          # Set the key(s) for whichever providers falsify.toml uses.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mergemill-falsify review \
+            --base "origin/${{ github.base_ref }}" \
+            --head HEAD \
+            --out .falsify \
+            --max-usd 2.00 \
+            --fail-on-findings
+        continue-on-error: true
+
+      - name: Post review comment
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: falsify
+          path: .falsify/review.md
+
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: .falsify/review.sarif
+        continue-on-error: true
