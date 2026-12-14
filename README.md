@@ -8,6 +8,8 @@ your machine or your CI runner, with any LLM, under spend caps it cannot exceed.
 
 ![A real mergemill run, sped up: issue in, reviewed draft PR out](docs/demo.gif)
 
+<sub>The GIF is a real run, sped up 3x. Its result is [this draft pull request](https://github.com/Jesuskfc/mergemill-playground/pull/2) in the playground repo.</sub>
+
 ```
 $ mergemill run --repo . --issue 7
 planner   anthropic/claude-haiku-5-5     plan written
@@ -19,7 +21,7 @@ polish    coder fixed the 2 findings, tests pass, both reviewers approved again
 PR        draft opened                   total 0.28 EUR (cap 1.50)
 ```
 
-Condensed from a real run on a small issue ([the resulting pull request](https://github.com/Jesuskfc/mergemill-playground/pull/2) is in the playground repo) ("Add `is_palindrome(text)`"). The pull request body
+Condensed from a real run on a small issue ("Add `is_palindrome(text)`"). The pull request body
 carries the plan, the test results, every review round and this table:
 
 | Stage | Model | Calls | Cost (EUR) |
