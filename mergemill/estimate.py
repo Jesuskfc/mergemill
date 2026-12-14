@@ -32,9 +32,12 @@ Run worst case::
     reviewer = loop(reviewer) * llm_reviewers
     coder-fix    = coder    * max_fix_rounds        (review.mode: fix only)
     reviewer-fix = reviewer * max_fix_rounds        (review.mode: fix only)
+    polish = (coder + reviewer) * max_polish_rounds  (enabled in fix mode)
+    reviewer:falsify = sum(per-pass caps) * (1 + fix_rounds + polish_rounds)
 
-The expected figure assumes reviewers approve on the first round (fix rows
-expected = 0).
+The expected figure omits fix and polish rounds. A cap is not a prediction
+of typical usage, so the built-in reviewer's spend is modeled only in the
+worst case. The estimate does not load repository instructions or skills.
 """
 
 from __future__ import annotations
@@ -85,14 +88,17 @@ class Estimate:
 
     @property
     def unpriced(self) -> list[str]:
-        return sorted({s.model for s in self.rows if not s.priced})
+        return sorted({s.model for s in self.rows if not s.priced and s.stage != "polish"})
 
     def to_text(self) -> str:
         c = self.currency
         rows = [f"{'stage':<12} {'model':<40} {'calls':>11} {'expected':>10} {'worst':>10}"]
         for s in self.rows:
-            rows.append(f"{s.stage:<12} {s.model[:40]:<40} {s.calls_expected:>4} / {s.calls_worst:<4} "
+            calls = "calls vary" if s.stage == "reviewer:falsify" else f"{s.calls_expected:>4} / {s.calls_worst:<4}"
+            rows.append(f"{s.stage:<12} {s.model[:40]:<40} {calls:>11} "
                         f"{s.cost_expected:>10.4f} {s.cost_worst:>10.4f}" + ("" if s.priced else "  (no price)"))
+        if any(s.stage == "reviewer:falsify" for s in self.stages):
+            rows.append("Built-in reviewer: worst-case caps only; not included in expected spend.")
         rows.append(f"{'total':<12} {'':<40} {'':>11} {self.expected:>10.4f} {self.worst:>10.4f}  {c}")
         rows.append(f"Run cap: {self.max_per_run:.2f} {c}. The hard stop applies whatever the estimate says.")
         if self.fix_rounds:
@@ -150,4 +156,24 @@ def estimate_run(config: FactoryConfig, issue: Issue | None = None, repo_listing
         if fix_rounds and stage != "planner":
             fixes.append(StageEstimate(f"{stage}-fix", model, 0, worst_turns * rounds_worst * fix_rounds,
                                        0.0, worst * fix_rounds * rate, priced))
+    polish_rounds = (
+        config.review.max_polish_rounds if config.review.mode == "fix" and config.review.polish != "none" else 0
+    )
+    if polish_rounds:
+        coder, reviewer = stages[1:]
+        stages.append(StageEstimate(
+            "polish", "coder + LLM reviewers", 0,
+            (coder.calls_worst + reviewer.calls_worst) * polish_rounds, 0.0,
+            (coder.cost_worst + reviewer.cost_worst) * polish_rounds,
+            coder.priced and (reviewer.priced or not llm_reviewers),
+        ))
+    capped_reviewers = [r for r in config.reviewers if r.type == "falsify"]
+    if capped_reviewers:
+        run_cap = config.budget.max_per_run
+        per_pass = sum(min(run_cap, r.max_usd * rate) if r.max_usd is not None else run_cap
+                       for r in capped_reviewers)
+        stages.append(StageEstimate(
+            "reviewer:falsify", "per-pass cap", 0, 0, 0.0,
+            per_pass * (1 + fix_rounds + polish_rounds), True,
+        ))
     return Estimate(stages, config.budget.currency, config.budget.max_per_run, fixes, compaction)

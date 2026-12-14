@@ -99,7 +99,7 @@ def test_unknown_price_fails_or_warns(config_dict):
 def test_estimate(config):
     est = estimate_run(config, Issue(1, "t", "b" * 4000), "a.py\nb.py")
     assert 0 < est.expected < est.worst
-    assert [s.stage for s in est.stages] == ["planner", "coder", "reviewer"]
+    assert [s.stage for s in est.stages] == ["planner", "coder", "reviewer", "polish"]
     # coder worst case includes every tester retry
     coder = est.stages[1]
     assert coder.calls_worst == config.stages.coder.max_iterations * (config.stages.tester.max_retries + 1)
@@ -116,3 +116,43 @@ def test_litellm_backend_offline_with_mock_response(config_dict):
     assert res.content == "a plan"
     assert guard.by_stage["planner"].calls == 1
     assert guard.by_stage["planner"].unpriced_calls == 0
+
+
+def test_estimate_prices_optional_polish(config):
+    """Regression for estimate omissions observed in real runs (issue #3)."""
+    config.review.max_polish_rounds = 2
+    config.review.polish = "none"
+    plain = estimate_run(config)
+    config.review.polish = "note"
+    polished = estimate_run(config)
+    row = next(s for s in polished.rows if s.stage == "polish")
+    metered = [s for s in plain.stages if s.stage in {"coder", "reviewer"}]
+    assert row.calls_worst == 2 * sum(s.calls_worst for s in metered)
+    assert row.cost_worst == pytest.approx(2 * sum(s.cost_worst for s in metered))
+    assert polished.worst == pytest.approx(plain.worst + row.cost_worst)
+    assert polished.expected == plain.expected
+    config.review.mode = "block"
+    assert not any(s.stage == "polish" for s in estimate_run(config).rows)
+
+
+def test_estimate_budgets_each_capped_reviewer_pass(config):
+    from mergemill.config import ReviewerSpec
+
+    config.review.max_fix_rounds = 2
+    config.review.max_polish_rounds = 2
+    config.review.polish = "warning"
+    config.budget.usd_to_currency = 2.0
+    config.budget.max_per_run = 1.0
+    plain = estimate_run(config)
+    config.reviewers.extend([
+        ReviewerSpec(type="falsify", max_usd=0.125),
+        ReviewerSpec(type="falsify"),
+    ])
+    capped = estimate_run(config)
+    row = next(s for s in capped.rows if s.stage == "reviewer:falsify")
+    assert row.cost_worst == pytest.approx(5 * (0.125 * 2 + 1.0))
+    assert capped.worst == pytest.approx(plain.worst + row.cost_worst)
+    assert "calls vary" in capped.to_text()
+    config.review.mode = "block"
+    row = next(s for s in estimate_run(config).rows if s.stage == "reviewer:falsify")
+    assert row.cost_worst == pytest.approx(0.125 * 2 + 1.0)
