@@ -54,7 +54,7 @@ Status: **v0.4, early.** Covered by offline tests, and run end to end on real Gi
 ## Quickstart
 
 ```bash
-pip install "git+https://github.com/Jesuskfc/mergemill"   # Python 3.11+
+pip install mergemill             # Python 3.11+
 cd /path/to/your/repo
 curl -fsSLo factory.yaml https://raw.githubusercontent.com/Jesuskfc/mergemill/main/factory.example.yaml   # then edit it
 export ANTHROPIC_API_KEY=...        # or OPENAI_API_KEY, GEMINI_API_KEY, nothing for Ollama

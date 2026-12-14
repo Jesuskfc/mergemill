@@ -54,7 +54,7 @@ By default every subagent inherits the model of the session that spawned it — 
 ## Install
 
 ```bash
-pip install "git+https://github.com/Jesuskfc/mergemill@main"   # installs `mergemill-falsify` too
+pip install mergemill   # installs `mergemill-falsify` too
 # then the key(s) for the providers you configure, e.g.
 export ANTHROPIC_API_KEY=sk-ant-...      # anthropic/*
 export OPENAI_API_KEY=sk-...             # openai/*

@@ -38,8 +38,7 @@ jobs:
 
       - name: Install mergemill and project deps
         run: |
-          # Install from the repository, pinned to a tag or commit you have reviewed.
-          pip install "git+https://github.com/Jesuskfc/mergemill@main"
+                    pip install "mergemill==0.4.0"   # pin the version you have reviewed
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
       - name: Run mergemill
