@@ -183,8 +183,11 @@ def test_estimate_drops_with_compaction_on_example_yaml():
     new, old = estimate_run(cfg), estimate_run(cfg, compaction=False)
     assert new.worst < old.worst
     assert new.stages[1].cost_worst < 0.6 * old.stages[1].cost_worst  # coder: no longer quadratic
-    # Same pipeline shape as 0.1 (no fix rounds): below the ~26 EUR worst case of 0.1.
-    block = cfg.model_copy(update={"review": cfg.review.model_copy(update={"mode": "block"})})
+    # Same pipeline shape as 0.1 (no fix rounds or built-in reviewer).
+    block = cfg.model_copy(update={
+        "review": cfg.review.model_copy(update={"mode": "block"}),
+        "reviewers": [r for r in cfg.reviewers if r.type == "llm"],
+    })
     v01 = estimate_run(block, compaction=False)
     assert v01.worst == pytest.approx(26.05, abs=0.5)  # the 0.1 figure, reproduced
     assert estimate_run(block).worst < 0.6 * v01.worst
