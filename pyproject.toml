@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mergemill"
-version = "0.4.0"
+version = "0.5.0"
 description = "Self-hosted software factory and model-agnostic agent harness: GitHub issues -> reviewed pull requests, with any LLM and hard spend caps."
 readme = "README.md"
 license = "Apache-2.0"

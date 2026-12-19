@@ -28,8 +28,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Install falsify
-        # verify is not on PyPI yet: install from git until the next release, then pin it.
-        run: pip install "git+https://github.com/Jesuskfc/mergemill@main"
+        run: pip install "mergemill==0.5.0"   # pin the version you have reviewed
 
       - name: Verify
         id: verify
