@@ -128,13 +128,15 @@ def _cmd_review(args: argparse.Namespace) -> int:
 
 
 def _cmd_verify(args: argparse.Namespace) -> int:
-    from .verify import to_markdown as v_md, to_sarif as v_sarif, verify
+    from .verify import to_markdown as v_md
+    from .verify import to_sarif as v_sarif
+    from .verify import verify
 
     try:
         cfg = Config.load(args.config)
         units = collect_units(args.base, args.head, ignore_globs=cfg.ignore_globs,
                               max_files=10_000)
-    except Exception as exc:  # bad config or bad git range
+    except (RuntimeError, ValueError, OSError) as exc:  # bad config or bad git range
         print(f"error: {exc}", file=sys.stderr)
         return 2
     if args.properties:
