@@ -207,6 +207,8 @@ harness:                                                        # optional: the 
         parameters: { path: { type: string } }, side_effect: exec, path_args: [path] }
 ```
 
+For a Python project with test dependencies, see [Run the playground with Docker](docs/docker-playground.md).
+
 See [`factory.example.yaml`](factory.example.yaml) for every option with comments.
 
 ## Architecture
