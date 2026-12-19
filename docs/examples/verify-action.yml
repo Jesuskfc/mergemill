@@ -1,0 +1,47 @@
+name: falsify verify
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # needs the merge-base
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Lean, at the version in your lean-toolchain file. Drop this step if you only
+      # use property tests.
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install falsify
+        # verify is not on PyPI yet: install from git until the next release, then pin it.
+        run: pip install "git+https://github.com/Jesuskfc/mergemill@main"
+
+      - name: Verify
+        id: verify
+        run: mergemill-falsify verify --base "origin/${{ github.base_ref }}" --head HEAD --out .falsify
+        continue-on-error: true
+
+      - name: Post comment
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: falsify-verify
+          path: .falsify/verify.md
+
+      - name: Fail unless verified
+        if: steps.verify.outcome != 'success'
+        run: exit 1

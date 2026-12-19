@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **`mergemill-falsify verify`: a proof gate for agent-written code.** No model calls, $0.
+  Blocks edits to spec files (an agent that cannot prove a theorem can always weaken it),
+  proof holes in added Lean lines (`sorry`, `admit`, new `axiom`, `unsafe`) and switched-off
+  properties (`.skip`, `.only`), then requires `lake build` and your property-test command to
+  pass. Fails closed when a checker is missing. Usable as a mergemill `command` reviewer and as
+  a PR check (`docs/examples/verify-action.yml`). See [docs/verify.md](docs/verify.md) and
+  `examples/verify-lean`.
+
 ## 0.4
 
 - **falsify is built in.** The adversarial review graph now ships inside this package

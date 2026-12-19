@@ -15,7 +15,7 @@ LANG_BY_EXT = {
     ".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
     ".go": "go", ".rs": "rust", ".rb": "ruby", ".java": "java",
     ".kt": "kotlin", ".php": "php", ".cs": "csharp", ".swift": "swift",
-    ".sql": "sql", ".sh": "shell", ".tf": "terraform",
+    ".sql": "sql", ".lean": "lean", ".sh": "shell", ".tf": "terraform",
     ".yml": "yaml", ".yaml": "yaml", ".toml": "toml", ".json": "json",
 }
 

@@ -23,3 +23,18 @@ jobs:
       - run: pip install -e ".[dev]"
       # No network and no API keys: every test uses a fake model backend.
       - run: python -m pytest -q
+
+  verify-lean:
+    # Runs the verify tests against real Lean (examples/verify-lean).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - run: pip install -e ".[dev]"
+      - run: (cd examples/verify-lean && lake build)
+      - run: python -m pytest -q tests/falsify/test_verify.py

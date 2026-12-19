@@ -94,10 +94,34 @@ class GateConfig(BaseModel):
     overlap_window: int = 2
 
 
+class VerifyConfig(BaseModel):
+    """`mergemill-falsify verify`: the deterministic proof gate. See falsify/verify.py."""
+
+    # Files that state what must hold. Editing them blocks (or warns): an agent
+    # that cannot prove a theorem can always weaken it instead.
+    spec_globs: list[str] = Field(default_factory=lambda: [
+        "**/Spec/**", "**/Spec.lean", "**/*Spec.lean", "**/*.prop.ts", "**/*.props.ts",
+        "**/*.prop.js", "**/test_*_props.py",
+    ])
+    spec_changes: Literal["block", "warn"] = "block"
+    # Property-test files: scanned for switched-off properties (.skip, .only...).
+    property_globs: list[str] = Field(default_factory=lambda: [
+        "**/*.prop.ts", "**/*.props.ts", "**/*.prop.js", "**/test_*_props.py",
+    ])
+    # Run from `lean_root` when it has a lakefile; otherwise `lean <file>` per changed file.
+    lean_root: str = "."
+    lean_command: list[str] = Field(default_factory=lambda: ["lake", "build"])
+    # Your property-test runner, e.g. ["npx", "vitest", "run", "--dir", "props"]
+    # or ["python", "-m", "pytest", "-q", "-k", "props"]. Empty = not run.
+    properties_command: list[str] = Field(default_factory=list)
+    timeout_s: int = 900
+
+
 class Config(BaseModel):
     models: ModelTiers = Field(default_factory=ModelTiers)
     budget: Budget = Field(default_factory=Budget)
     gates: GateConfig = Field(default_factory=GateConfig)
+    verify: VerifyConfig = Field(default_factory=VerifyConfig)
     # [pricing."provider/model"] input_per_mtok = .. / output_per_mtok = ..
     pricing: dict[str, Price] = Field(default_factory=dict)
 

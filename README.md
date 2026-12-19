@@ -41,6 +41,9 @@ carries the plan, the test results, every review round and this table:
   finds candidate bugs from the diff, then a second model reads the whole file and tries to refute
   each one. Only what survives reaches you. A review that could not fully run blocks instead of
   passing: "could not check" is never "clean".
+- **Proofs, not opinions, where you have them.** `mergemill-falsify verify` is a free,
+  deterministic gate: Lean proofs and property tests must pass, with no `sorry`, no new
+  `axiom` and no edits to the spec the agent was asked to meet. See [docs/verify.md](docs/verify.md).
 - **Any model, your infrastructure.** Anthropic, OpenAI, Gemini, or a local model through Ollama
   or vLLM, a different one per stage if you like. Your code goes to the provider you choose and
   nowhere else. No account, no SaaS.
