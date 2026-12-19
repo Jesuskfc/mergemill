@@ -47,3 +47,13 @@ python                  = ["ruff", "mypy"]
 javascript              = ["eslint", "tsc"]
 suppress_agent_overlap  = true   # don't pay a model to repeat a linter
 overlap_window          = 2
+
+# `mergemill-falsify verify`: deterministic proof gate, no model calls. See docs/verify.md.
+[verify]
+spec_globs         = ["**/Spec/**", "**/Spec.lean", "**/*Spec.lean", "**/*.prop.ts", "**/*.props.ts", "**/*.prop.js", "**/test_*_props.py"]
+spec_changes       = "block"   # "warn" once a human approved the new spec
+property_globs     = ["**/*.prop.ts", "**/*.props.ts", "**/*.prop.js", "**/test_*_props.py"]
+lean_root          = "."
+lean_command       = ["lake", "build"]
+properties_command = []        # e.g. ["npx", "vitest", "run", "--dir", "props"]
+timeout_s          = 900

@@ -54,6 +54,12 @@ reviewers:
     block_on: error                  # error | warning | note
     # config: .github/falsify.toml   # default: <repo>/falsify.toml, else built-in defaults
     # max_usd: 0.50                  # extra cap for one review pass (USD)
+  # verify: deterministic proof gate (Lean proofs, property tests), costs nothing.
+  # Blocks sorry/axiom, edits to spec files and failing checks. See docs/verify.md.
+  # - type: command
+  #   name: verify
+  #   command: "mergemill-falsify verify --base {base} --head WORKTREE --out {sarif_dir} --sarif-name review.sarif"
+  #   block_on: error
   # Any external tool that writes SARIF (semgrep wrappers, CodeQL scripts, ...).
   # Placeholders: {repo} {diff} {base} {sarif} {sarif_dir} {budget_usd}
   # If the tool reports runs[].properties.costUsd in its SARIF, that spend is charged too.

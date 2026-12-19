@@ -127,6 +127,35 @@ def _cmd_review(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verify(args: argparse.Namespace) -> int:
+    from .verify import to_markdown as v_md
+    from .verify import to_sarif as v_sarif
+    from .verify import verify
+
+    try:
+        cfg = Config.load(args.config)
+        units = collect_units(args.base, args.head, ignore_globs=cfg.ignore_globs,
+                              max_files=10_000)
+    except (RuntimeError, ValueError, OSError) as exc:  # bad config or bad git range
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.properties:
+        cfg.verify.properties_command = args.properties.split()
+    res = verify(units, cfg.verify, repo=".")
+
+    md = v_md(res)
+    outdir = Path(args.out)
+    outdir.mkdir(parents=True, exist_ok=True)
+    (outdir / "verify.md").write_text(md, encoding="utf-8")
+    (outdir / "verify.sarif").write_text(v_sarif(res), encoding="utf-8")
+    if args.sarif_name:
+        (outdir / args.sarif_name).write_text(v_sarif(res), encoding="utf-8")
+    print(md)
+    if not res.complete:
+        return 3
+    return 0 if res.verified else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="mergemill-falsify", description="Adversarial code review as a graph.")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -143,6 +172,19 @@ def main(argv: list[str] | None = None) -> int:
             sp.add_argument("--max-usd", type=float, default=None)
             sp.add_argument("--fail-on-findings", action="store_true")
             sp.add_argument("--quiet", action="store_true")
+
+    vp = sub.add_parser("verify", help="deterministic proof gate: spec lock, no escape hatches, "
+                                       "Lean / property checks must pass. Costs nothing.")
+    vp.add_argument("--base", default="origin/main")
+    vp.add_argument("--head", default="HEAD",
+                    help="commit to verify, or WORKTREE for uncommitted changes")
+    vp.add_argument("--config", default=None)
+    vp.add_argument("--out", default=".falsify")
+    vp.add_argument("--properties", default=None,
+                    help="property-test command, overrides [verify] properties_command")
+    vp.add_argument("--sarif-name", default=None,
+                    help="also write the SARIF under this name (e.g. review.sarif for mergemill)")
+    vp.set_defaults(fn=_cmd_verify)
 
     args = p.parse_args(argv)
     return args.fn(args)
