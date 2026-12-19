@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5
 
 - **`mergemill-falsify verify`: a proof gate for agent-written code.** No model calls, $0.
   Blocks edits to spec files (an agent that cannot prove a theorem can always weaken it),

@@ -52,7 +52,7 @@ carries the plan, the test results, every review round and this table:
 - **You stay in charge.** Pull requests are drafts, agents cannot touch CI config or the files that
   steer them, and everything a run did is in a trace you can replay.
 
-Status: **v0.4, early.** Covered by offline tests, and run end to end on real GitHub issues (issue to reviewed draft PR, a few cents to under one euro each) with Anthropic models. Other providers go through the same LiteLLM path but have only been exercised with fake backends so far, and the Docker sandbox only with a mocked docker binary. See [SECURITY.md](SECURITY.md) before pointing it at a repository you care about.
+Status: **v0.5, early.** Covered by offline tests, and run end to end on real GitHub issues (issue to reviewed draft PR, a few cents to under one euro each) with Anthropic models. Other providers go through the same LiteLLM path but have only been exercised with fake backends so far, and the Docker sandbox only with a mocked docker binary. See [SECURITY.md](SECURITY.md) before pointing it at a repository you care about.
 
 ## Quickstart
 
