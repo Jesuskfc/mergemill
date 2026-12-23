@@ -119,6 +119,33 @@ def test_git_repo_commit_and_push_to_local_bare_remote(repo, tmp_path):
     assert g.remote_slug() == "acme/widgets"
 
 
+def test_failed_push_never_leaks_the_token(repo):
+    """Regression (real run, 0.5.0): a push rejected by GitHub (GH007) put the whole git
+    command, with the base64 AUTHORIZATION header, into the error and the run report."""
+    import base64
+
+    from mergemill.github import GitError
+
+    token = "ghp_SECRETsecretSECRET123"
+    encoded = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    git(repo, "remote", "add", "origin", "https://127.0.0.1:9/nobody/nothing.git")
+    g = GitRepo(repo)
+    with pytest.raises(GitError) as exc:
+        g.push("origin", "mergemill/issue-1", token)
+    msg = str(exc.value)
+    assert token not in msg and encoded not in msg
+    assert "push" in msg
+
+
+def test_git_errors_redact_auth_headers(repo):
+    from mergemill.github import GitError
+
+    g = GitRepo(repo)
+    with pytest.raises(GitError) as exc:
+        g.git("-c", "http.extraheader=AUTHORIZATION: basic c2VjcmV0", "no-such-command")
+    assert "c2VjcmV0" not in str(exc.value)
+
+
 # ----------------------------------------------------------------------- cli
 @pytest.fixture
 def cli_repo(repo, config_dict):

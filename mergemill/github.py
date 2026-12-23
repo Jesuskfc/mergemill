@@ -69,16 +69,31 @@ class GitHubClient:
         return self._req("POST", f"/issues/{number}/comments", json={"body": body})
 
 
+_SECRET_PATTERNS = [
+    re.compile(r"(?i)(authorization:\s*(?:basic|bearer|token)\s+)\S+"),
+    re.compile(r"(?i)(https://)[^/@\s]+@"),  # credentials embedded in a remote URL
+    re.compile(r"\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}"),
+]
+
+
+def redact(text: str) -> str:
+    """Remove credentials from text that may end up in an error, a report or a trace."""
+    text = _SECRET_PATTERNS[0].sub(r"\1[REDACTED]", text)
+    text = _SECRET_PATTERNS[1].sub(r"\1[REDACTED]@", text)
+    return _SECRET_PATTERNS[2].sub(r"\1[REDACTED]", text)
+
+
 class GitRepo:
     """Minimal local git operations needed by the pipeline."""
 
     def __init__(self, root: str | Path):
         self.root = Path(root).resolve()
 
-    def git(self, *args: str, check: bool = True) -> str:
-        p = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True)
+    def git(self, *args: str, check: bool = True, env: dict[str, str] | None = None) -> str:
+        p = subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True,
+                           env={**os.environ, **env} if env else None)
         if check and p.returncode != 0:
-            raise GitError(f"git {' '.join(args)} failed: {p.stderr.strip() or p.stdout.strip()}")
+            raise GitError(redact(f"git {' '.join(args)} failed: {p.stderr.strip() or p.stdout.strip()}"))
         return p.stdout
 
     def is_repo(self) -> bool:
@@ -116,14 +131,18 @@ class GitRepo:
 
     def push(self, remote: str, branch: str, token: str | None = None) -> None:
         """Push HEAD to ``remote``/``branch``. If a token is given and no credential header is
-        configured (e.g. by actions/checkout), send it as an HTTP auth header for this call only."""
-        args = []
+        configured (e.g. by actions/checkout), send it as an HTTP auth header for this call only.
+
+        The header goes through git's environment config (GIT_CONFIG_COUNT), never the command
+        line, so it cannot show up in an error message, a process list or a trace."""
+        env = None
         url = self.git("remote", "get-url", remote, check=False).strip()
         if token and url.startswith("https://") and not self.git(
                 "config", "--get-regexp", r"http\..*extraheader", check=False).strip():
             basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-            args = ["-c", f"http.extraheader=AUTHORIZATION: basic {basic}"]
-        self.git(*args, "push", remote, f"HEAD:refs/heads/{branch}")
+            env = {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.extraheader",
+                   "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}"}
+        self.git("push", remote, f"HEAD:refs/heads/{branch}", env=env)
 
     def remote_slug(self, remote: str = "origin") -> str | None:
         url = self.git("remote", "get-url", remote, check=False).strip()
