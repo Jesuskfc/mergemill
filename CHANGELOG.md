@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fix: a failed push could leak the GitHub token.** The auth header was passed on git's
+  command line, so when GitHub rejected a push the error (and the run report) carried it,
+  base64 encoded. It now goes through git's environment config, and every git error is
+  redacted (auth headers, credentials in URLs, `ghp_`/`github_pat_` tokens). If you saw a
+  `publish failed: git -c http.extraheader=...` error with 0.5.0 or earlier, rotate that token.
+
 ## 0.5
 
 - **`mergemill-falsify verify`: a proof gate for agent-written code.** No model calls, $0.
