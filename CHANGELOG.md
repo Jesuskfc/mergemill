@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1
 
 - **Fix: a failed push could leak the GitHub token.** The auth header was passed on git's
   command line, so when GitHub rejected a push the error (and the run report) carried it,

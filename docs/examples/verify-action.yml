@@ -28,7 +28,7 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Install falsify
-        run: pip install "mergemill==0.5.0"   # pin the version you have reviewed
+        run: pip install "mergemill==0.5.1"   # pin the version you have reviewed
 
       - name: Verify
         id: verify
